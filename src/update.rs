@@ -64,8 +64,13 @@ impl UpdateChecker {
     }
 
     pub fn remaining_cooldown(&self) -> Duration {
-        self.started
-            .map_or(Duration::ZERO, |at| COOLDOWN.saturating_sub(at.elapsed()))
+        self.remaining_cooldown_at(Instant::now())
+    }
+
+    fn remaining_cooldown_at(&self, now: Instant) -> Duration {
+        self.started.map_or(Duration::ZERO, |at| {
+            COOLDOWN.saturating_sub(now.saturating_duration_since(at))
+        })
     }
 
     /// Returns false when disabled, already checking, or inside the attempt cooldown.
@@ -373,8 +378,15 @@ mod tests {
             checker.state(),
             &UpdateState::Failed("Release check stopped unexpectedly".into())
         );
-        checker.started = Some(Instant::now() - COOLDOWN);
-        assert_eq!(checker.remaining_cooldown(), Duration::ZERO);
+        assert_eq!(checker.remaining_cooldown_at(started), COOLDOWN);
+        assert_eq!(
+            checker.remaining_cooldown_at(started + COOLDOWN - Duration::from_secs(1)),
+            Duration::from_secs(1)
+        );
+        assert_eq!(
+            checker.remaining_cooldown_at(started + COOLDOWN),
+            Duration::ZERO
+        );
     }
 
     #[test]
