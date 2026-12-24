@@ -116,13 +116,53 @@ impl CommandRunner for ProcessRunner {
     }
 
     fn status(&self, command: &CommandSpec) -> io::Result<ExitStatus> {
-        let mut process = Command::new(&command.program);
-        process.args(&command.args);
+        let mut process = status_command(command);
         if let Some(cwd) = &command.cwd {
             process.current_dir(cwd);
         }
         process.status()
     }
+}
+
+#[cfg(not(windows))]
+fn status_command(command: &CommandSpec) -> Command {
+    let mut process = Command::new(&command.program);
+    process.args(&command.args);
+    process
+}
+
+#[cfg(windows)]
+fn status_command(command: &CommandSpec) -> Command {
+    // Windows PATH lookup for a bare program name does not discover npm's .cmd shims.
+    // Resolve only agent commands here; other subprocesses keep their usual lookup.
+    let program = if AgentKind::ALL
+        .iter()
+        .any(|agent| agent.executable() == command.program)
+    {
+        // Resolve relative PATH entries before the child changes its working directory.
+        crate::agent::find_executable(&command.program, env::var_os("PATH").as_deref())
+            .and_then(|path| std::path::absolute(path).ok())
+            .unwrap_or_else(|| PathBuf::from(&command.program))
+    } else {
+        PathBuf::from(&command.program)
+    };
+    // Native executables accept the prompt unchanged; batch shims need special handling.
+    let is_batch = program.extension().is_some_and(|extension| {
+        extension.eq_ignore_ascii_case("cmd") || extension.eq_ignore_ascii_case("bat")
+    });
+    let mut process = Command::new(program);
+    if is_batch {
+        // Rust rejects newlines in arguments passed to Windows batch files.
+        process.args(
+            command
+                .args
+                .iter()
+                .map(|arg| arg.replace(['\r', '\n'], " ")),
+        );
+    } else {
+        process.args(&command.args);
+    }
+    process
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

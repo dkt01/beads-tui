@@ -19,7 +19,15 @@ env:
 jobs:
   validate:
     name: Validate
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            validate: ./scripts/validate
+          - os: windows-latest
+            validate: ./scripts/validate.bat
     timeout-minutes: 15
     steps:
       - name: Check out repository
@@ -29,7 +37,7 @@ jobs:
         run: rustup toolchain install 1.88.0 --profile minimal --component clippy,rustfmt
 
       - name: Validate
-        run: ./scripts/validate
+        run: ${{ matrix.validate }}
 
       - name: Verify Cargo package
         run: cargo package --locked

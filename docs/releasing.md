@@ -10,7 +10,7 @@ cargo install --path . --locked
 
 GitHub Actions owns repeatable CI and release construction:
 
-- **CI** runs `./scripts/validate` and verifies `cargo package --locked` on pushes, pull requests, and manual dispatches.
+- **CI** runs the validation script and verifies `cargo package --locked` on Linux and Windows for pushes, pull requests, and manual dispatches. Use `./scripts/validate` on Linux or `scripts\validate.bat` on Windows.
 - **Release** is manually dispatched from `main` with the intended Cargo version. It validates the request, builds the locked Linux x86-64 archive and checksum, retains them as a workflow artifact for 14 days, creates the matching `v<version>` tag, generates release notes, and publishes both files on a GitHub Release.
 
 Both workflows use Rust 1.88.0, the declared minimum supported version. The local packaging equivalent is:

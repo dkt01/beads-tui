@@ -337,9 +337,10 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}", listener.local_addr().unwrap());
         drop(listener);
-        assert_eq!(
-            fetch_release("0.4.3", &url, Duration::from_secs(1), false).unwrap_err(),
-            "Could not reach GitHub releases"
+        let error = fetch_release("0.4.3", &url, Duration::from_secs(1), false).unwrap_err();
+        assert!(
+            error == "Could not reach GitHub releases" || error == "Release check timed out",
+            "unexpected offline error: {error}"
         );
     }
 

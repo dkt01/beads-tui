@@ -156,12 +156,22 @@ fn detect_available(path: Option<&std::ffi::OsStr>) -> Vec<AgentKind> {
 }
 
 fn executable_on_path(executable: &str, path: Option<&std::ffi::OsStr>) -> bool {
+    find_executable(executable, path).is_some()
+}
+
+pub(crate) fn find_executable(executable: &str, path: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
     #[cfg(windows)]
-    let executable = format!("{executable}.exe");
+    let names = [
+        format!("{executable}.exe"),
+        format!("{executable}.cmd"),
+        format!("{executable}.bat"),
+    ];
+    #[cfg(not(windows))]
+    let names = [executable.to_owned()];
     path.into_iter()
         .flat_map(env::split_paths)
-        .map(|directory| directory.join(&executable))
-        .any(|candidate| {
+        .flat_map(|directory| names.iter().map(move |name| directory.join(name)))
+        .find(|candidate| {
             candidate
                 .metadata()
                 .is_ok_and(|metadata| is_executable(&metadata))
@@ -288,6 +298,35 @@ mod tests {
         );
         assert_eq!(selection.previous_agent().unwrap(), Some(AgentKind::Codex));
 
+        fs::remove_dir_all(directory).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_detects_and_runs_command_shims() {
+        let directory = temporary_directory();
+        fs::create_dir_all(&directory).unwrap();
+        let shim = directory.join("codex.cmd");
+        fs::write(&shim, "@echo off\r\nexit /b 0\r\n").unwrap();
+
+        assert_eq!(
+            detect_available(Some(directory.as_os_str())),
+            vec![AgentKind::Codex]
+        );
+        let executable = find_executable("codex", Some(directory.as_os_str())).unwrap();
+        assert_eq!(executable, shim);
+        use crate::work::CommandRunner;
+        let command = crate::work::CommandSpec {
+            program: executable.to_string_lossy().into_owned(),
+            args: vec![crate::work::prompt_for("btui-example")],
+            cwd: Some(directory.clone()),
+        };
+        assert!(
+            crate::work::ProcessRunner
+                .status(&command)
+                .unwrap()
+                .success()
+        );
         fs::remove_dir_all(directory).unwrap();
     }
 
